@@ -86,7 +86,12 @@ input[type=password]{font-family:var(--f-lcd);font-size:1rem;color:var(--lcd);ba
 .btn:hover{border-color:#4a4f58}
 .btn:active{transform:translateY(1px)}
 .btn.primary{border-color:var(--needle);color:#fff;box-shadow:0 0 16px rgba(255,59,31,.25)}
-.btn:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+.btn:focus-visible,input:focus-visible,summary:focus-visible,.mfin:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+.btn:disabled{opacity:.38;cursor:not-allowed}
+.btn:disabled:hover{border-color:var(--bezel)}
+input:disabled{opacity:.5}
+.log .hint{flex-basis:100%;text-align:center;margin:0}
+.log .hint:empty{display:none}
 
 details{background:#0c0d10;border:1px solid #1a1d22;border-radius:14px;padding:4px 16px}
 summary{cursor:pointer;padding:12px 0;letter-spacing:.24em;font-weight:600;font-size:.85rem;color:var(--dim);text-transform:uppercase}
@@ -105,11 +110,15 @@ input[type=number],input[type=text]{font-family:var(--f-lcd);font-size:1rem;colo
 .mlog{background:radial-gradient(ellipse at 50% -10%,#1a1d22 0%,#0b0c0e 55%,var(--void) 100%);border:1px solid #16191e;border-radius:22px;padding:18px;box-shadow:inset 0 18px 34px rgba(0,0,0,.85)}
 .mlog h2{margin:0 0 12px;font-size:.95rem;letter-spacing:.28em;text-transform:uppercase;font-weight:700}.mlog h2 span{color:var(--needle)}
 .mrows{display:flex;flex-direction:column;gap:10px}
-.mrow{all:unset;cursor:pointer;background:var(--lcd-bg);border:1px solid #163038;border-radius:10px;padding:12px 14px;display:grid;grid-template-columns:150px 1fr 170px;gap:16px;align-items:center;font-family:var(--f-lcd);color:var(--lcd)}
+.mrow{cursor:pointer;background:var(--lcd-bg);border:1px solid #163038;border-radius:10px;padding:12px 14px;display:grid;grid-template-columns:minmax(150px,auto) 1fr minmax(150px,auto);gap:16px;align-items:center;font-family:var(--f-lcd);color:var(--lcd)}
 .mrow:hover{border-color:#2a5966}.mrow:focus-visible{outline:2px solid var(--amber)}
 .mrow.sel{border-color:var(--needle);box-shadow:0 0 0 1px var(--needle),0 0 14px rgba(255,59,31,.25)}
 .mrow .m{letter-spacing:.12em;font-size:.95rem}.mrow .m small{display:block;color:var(--dim);font-size:.68rem;margin-top:3px}
 .mrow.cur .m small{color:var(--amber)}
+.mfin{display:inline-block;margin-top:8px;font-family:var(--f-gauge);font-weight:700;letter-spacing:.12em;font-size:.66rem;text-transform:uppercase;color:var(--ink);background:#10141a;border:1px solid #3a3f48;border-radius:6px;padding:5px 8px;cursor:pointer;white-space:nowrap}
+.mfin:hover{border-color:var(--amber);color:var(--amber)}
+.mfin.undo{color:var(--dim);letter-spacing:.08em}
+.mfin.undo:hover{border-color:#5a616b;color:var(--ink)}
 .mbar{height:14px;border-radius:7px;background:#06110f;border:1px solid #163038;overflow:hidden}
 .mbar i{display:block;height:100%;background:var(--c);box-shadow:0 0 10px var(--c)}
 .mnums{text-align:right;font-size:1.05rem;text-shadow:0 0 6px rgba(201,242,255,.45)}
@@ -168,6 +177,7 @@ input[type=number],input[type=text]{font-family:var(--f-lcd);font-size:1rem;colo
   </section>
 
   <div class="log" id="logBtns" hidden>
+    <p class="hint" id="editHint"></p>
     <button class="btn" id="minus" type="button">−1 UNIT</button>
     <button class="btn primary" id="plus" type="button">+1 UNIT</button>
   </div>
@@ -177,7 +187,7 @@ input[type=number],input[type=text]{font-family:var(--f-lcd);font-size:1rem;colo
     <div class="setup">
       <div class="field"><label for="goal">Monthly goal (units)</label><input id="goal" type="number" min="1" step="1"></div>
       <div class="field"><label for="done">Done so far this month</label><input id="done" type="number" min="0" step="1"></div>
-      <div class="field"><label for="weekDone">Done this week</label><input id="weekDone" type="number" min="0" step="1"><span class="hint">Units since Sunday. Resets every Sunday; the month total resets on the 1st.</span></div>
+      <div class="field"><label for="weekDone">Done this week</label><input id="weekDone" type="number" min="0" step="1"><span class="hint">Units since Sunday. Resets every Sunday. On the 1st the count starts over and the finished month stays in the log.</span></div>
       <div class="field">
         <span class="lbl">Working days</span>
         <div class="days" id="days"></div>
@@ -217,11 +227,13 @@ const monthKey=`${Y}-${String(M+1).padStart(2,"0")}`;
 
 const weekKey=`${monthKey}-${Math.max(1,D-now.getDay())}`;
 
-/* Monthly log. Add a line per month; the current month's actual and target come from the live numbers. */
-const MONTHS=[
-  {month:"2026-10",actual:54,target:54},
-  {month:"2026-11",target:45}
-];
+/* Months that existed before history was stored. Seeded once, only when that
+   month is missing — never overwritten, so a later edit or finalize sticks.
+   November has no actual on purpose: the count is filled in by hand. */
+const SEED_MONTHS={
+  "2026-10":{actual:54,target:54,finalized:true},
+  "2026-11":{actual:null,target:45,finalized:false}
+};
 let view=null; // null = live current month; else a past month key
 const ls={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
 let state=null, code=ls.get("rdrCode"), sha=null;
@@ -261,14 +273,63 @@ async function fetchBox(){
   if(!r.ok) throw new Error("Couldn't load the numbers ("+r.status+").");
   return r.json();
 }
-const fresh=()=>({goal:54,done:0,workdays:[1,2,3,4,5,6],holidays:{},todayGone:true,month:monthKey,weekKey,weekBase:0});
+const fresh=()=>({goal:54,done:0,workdays:[1,2,3,4,5,6],holidays:{},todayGone:true,month:monthKey,weekKey,weekBase:0,history:{}});
+function numOrNull(v){
+  if(v==null||v==="") return null;
+  const n=parseInt(v,10);
+  return Number.isFinite(n)?Math.max(0,n):null;
+}
+function cloneHist(h){
+  const out={};
+  if(!h||typeof h!=="object"||Array.isArray(h)) return out;
+  for(const k of Object.keys(h)){
+    const e=h[k];
+    if(!e||typeof e!=="object"||Array.isArray(e)) continue;
+    const t=parseInt(e.target,10);
+    out[k]={actual:numOrNull(e.actual),target:Number.isFinite(t)&&t>0?t:null,finalized:!!e.finalized};
+  }
+  return out;
+}
+function seedHistory(history){
+  let changed=false;
+  for(const k of Object.keys(SEED_MONTHS)){
+    if(!history[k]){ history[k]={...SEED_MONTHS[k]}; changed=true; continue }
+    const e=history[k], seed=SEED_MONTHS[k];
+    if(e.target==null){ e.target=seed.target; changed=true }
+  }
+  return changed;
+}
 function normalize(s){
-  s={...fresh(),...s}; let changed=false;
-  if(s.month!==monthKey){s.done=0;s.weekBase=0;s.month=monthKey;s.weekKey=weekKey;changed=true}
-  if(s.weekKey!==weekKey){s.weekBase=s.done;s.weekKey=weekKey;changed=true}
+  const raw=s&&typeof s==="object"?s:{};
+  const hadHistory=!!(raw.history&&typeof raw.history==="object"&&!Array.isArray(raw.history));
+  s={...fresh(),...raw,history:cloneHist(raw.history)};
+  s.goal=Math.max(1,parseInt(s.goal,10)||1);
+  s.done=Math.max(0,parseInt(s.done,10)||0);
+  s.weekBase=parseInt(s.weekBase,10)||0;
+  if(!Array.isArray(s.workdays)) s.workdays=[1,2,3,4,5,6];
+  if(!s.holidays||typeof s.holidays!=="object"||Array.isArray(s.holidays)) s.holidays={};
+  let changed=seedHistory(s.history);
+  let note=null;
+  if(!hadHistory){ changed=true; note="RDR keep month history" }
+  // Leaving a month archives its count. Resetting done without this is how November was lost.
+  if(typeof s.month==="string"&&/^\d{4}-\d{2}$/.test(s.month)&&s.month!==monthKey){
+    const prev=s.history[s.month]||{};
+    s.history[s.month]={actual:s.done,target:s.goal,finalized:!!prev.finalized};
+    s.done=0; s.weekBase=0; s.month=monthKey; s.weekKey=weekKey;
+    changed=true;
+    note=`RDR roll to ${monthKey}`;
+  }
+  if(s.month!==monthKey){ s.month=monthKey; changed=true }
+  saveNote=note;
+  const prevCur=s.history[monthKey]||{};
+  const mirrored={actual:s.done,target:s.goal,finalized:!!prevCur.finalized};
+  const same=!!s.history[monthKey]&&prevCur.actual===mirrored.actual&&prevCur.target===mirrored.target&&!!prevCur.finalized===mirrored.finalized;
+  s.history[monthKey]=mirrored;
+  if(!same) changed=true;
+  if(s.weekKey!==weekKey){ s.weekBase=s.done; s.weekKey=weekKey; changed=true }
   return [s,changed];
 }
-let saveTimer=null, saving=false;
+let saveTimer=null, saving=false, saveNote=null;
 function scheduleSave(){ if(!driver)return; clearTimeout(saveTimer); setStatus("Saving…"); saveTimer=setTimeout(saveNow,1200); }
 async function saveNow(retry=true){
   saveTimer=null;
@@ -279,7 +340,10 @@ async function saveNow(retry=true){
   try{
     state.updated=new Date().toISOString();
     const box=await sealBox(state,code);
-    const body={message:`RDR update ${state.done}/${state.goal}`,content:btoa(JSON.stringify(box,null,1)),...(sha?{sha}:{})};
+    const note=saveNote; saveNote=null;
+    const edited=view&&state.history&&state.history[view];
+    const message=note||(edited?`RDR update ${view} ${edited.actual??"–"}/${edited.target}`:`RDR update ${state.done}/${state.goal}`);
+    const body={message,content:btoa(JSON.stringify(box,null,1)),...(sha?{sha}:{})};
     const r=await fetch(api("data.json"),{method:"PUT",headers:{...ghHeaders(),"Content-Type":"application/json"},body:JSON.stringify(body)});
     if((r.status===409||r.status===422)&&retry){await fetchBox();saving=false;return saveNow(false)}
     if(!r.ok) throw new Error(r.status===401||r.status===403?"Access key can't write to that repository.":"Save failed ("+r.status+").");
@@ -410,49 +474,93 @@ const niceMax=v=>[2,3,4,5,6,8,10,12,15,20,25,30,40,50].find(x=>x>=v)||Math.ceil(
 const pctFmt=v=>v;
 
 let tach,boost,target,lastBoostMax=null;
+function monthName(key){
+  const [y,mo]=key.split("-").map(Number);
+  return new Date(y,mo-1,1).toLocaleString("en",{month:"long",year:"numeric"});
+}
+function monthShort(key){
+  const [y,mo]=key.split("-").map(Number);
+  return new Date(y,mo-1,1).toLocaleString("en",{month:"short",year:"numeric"}).toUpperCase();
+}
+function histEntry(key){
+  const h=state&&state.history&&state.history[key];
+  if(!h) return null;
+  const t=parseInt(h.target,10);
+  return {actual:numOrNull(h.actual),target:Number.isFinite(t)&&t>0?t:(state.goal||1),finalized:!!h.finalized};
+}
+function monthLocked(){ const e=histEntry(view||monthKey); return !!(e&&e.finalized) }
 function render(){
   renderLog();
   if(!state) return;
   const live=state;
   if(view){
-    const m=MONTHS.find(x=>x.month===view);
+    const m=histEntry(view);
     // A past month has no per-week tally. weekBase = the month total painted a
     // fake 0/0 week (one red lamp). Hold back only the on-pace units from
     // before this week, so the lamps show that week's quota.
     if(m){
-      const shown={...live,goal:Number(m.target)||live.goal,done:m.actual??0,weekBase:0,todayGone:true};
+      const shown={...live,goal:m.target,done:m.actual??0,actualUnset:m.actual==null,weekBase:0,todayGone:true};
       shown.weekBase=Math.min(shown.done, Math.floor(compute(shown).markBefore+1e-9));
       state=shown;
     }
   }
   try{renderCluster()}finally{state=live}
+  applyEditLock();
 }
 function setView(k){
   view=(k===monthKey)?null:k;
   if(view){const[y,m]=view.split("-").map(Number);now=new Date(y,m,0,12)}else now=NOW;
   Y=now.getFullYear();M=now.getMonth();D=now.getDate();MON=now.toLocaleString("en",{month:"short"}).toUpperCase();
-  target=null;lastBoostMax=null;ledN=-1;render();
+  target=null;lastBoostMax=null;ledN=-1;fillSetup();render();
 }
 function renderLog(){
   const box=$("mrows"); if(!box) return; box.innerHTML="";
-  for(const m of [...MONTHS].sort((a,b)=>b.month<a.month?-1:1)){
-    const cur=m.month===monthKey, past=m.month<monthKey;
-    if(!cur&&!past) continue;
-    const act=cur?(state?state.done:null):m.actual, tgt=cur&&state?state.goal:m.target;
-    const p=act!=null&&tgt?Math.round(act/tgt*100):0;
-    const c=cur?"var(--amber)":p>=100?"var(--green)":p>=80?"var(--amber)":"var(--needle)";
-    const sel=(view||monthKey)===m.month;
-    const b=document.createElement("button");b.type="button";b.className="mrow"+(cur?" cur":"")+(sel?" sel":"");b.style.setProperty("--c",c);
-    b.setAttribute("aria-pressed",sel);
-    const [y,mo]=m.month.split("-").map(Number);
-    b.innerHTML=`<div class="m">${new Date(y,mo-1,1).toLocaleString("en",{month:"short",year:"numeric"}).toUpperCase()}<small>${cur?"IN PROGRESS":"FINAL"}</small></div><div class="mbar"><i style="width:${Math.min(p,100)}%"></i></div><div class="mnums"><b>${p}%</b> ${act??"–"} / ${tgt}<span>ACTUAL / TARGET</span></div>`;
-    b.onclick=()=>setView(m.month);
-    box.appendChild(b);
+  if(!state) return;
+  const keys=new Set(Object.keys(state.history||{}));
+  keys.add(monthKey);
+  const months=[...keys].filter(k=>/^\d{4}-\d{2}$/.test(k)&&k<=monthKey).sort((a,b)=>a<b?1:a>b?-1:0);
+  for(const key of months){
+    const cur=key===monthKey;
+    const e=histEntry(key);
+    const fin=!!(e&&e.finalized);
+    const act=cur?state.done:(e?e.actual:null);
+    const tgt=cur?state.goal:(e?e.target:null);
+    const known=act!=null&&tgt;
+    const p=known?Math.round(act/tgt*100):null;
+    const c=cur?"var(--amber)":p!=null&&p>=100?"var(--green)":p!=null&&p>=80?"var(--amber)":"var(--needle)";
+    const sel=(view||monthKey)===key;
+    const row=document.createElement("div");
+    row.className="mrow"+(cur?" cur":"")+(sel?" sel":"");
+    row.style.setProperty("--c",c);
+    row.dataset.month=key;
+    row.tabIndex=0;
+    row.setAttribute("role","button");
+    row.setAttribute("aria-pressed",sel?"true":"false");
+    const nums=act==null?`<b>–</b> / ${tgt==null?"–":tgt}`:`<b>${p}%</b> ${act} / ${tgt==null?"–":tgt}`;
+    row.innerHTML=`<div class="m">${monthShort(key)}<small>${fin?"FINAL":cur?"IN PROGRESS":"OPEN"}</small></div><div class="mbar"><i style="width:${p==null?0:Math.min(Math.max(p,0),100)}%"></i></div><div class="mnums">${nums}<span>ACTUAL / TARGET</span></div>`;
+    const open=()=>setView(key);
+    row.addEventListener("click",ev=>{ if(ev.target.closest(".mfin")) return; open() });
+    row.addEventListener("keydown",ev=>{
+      if(ev.target.closest&&ev.target.closest(".mfin")) return;
+      if(ev.key==="Enter"||ev.key===" "){ ev.preventDefault(); open() }
+    });
+    if(driver){
+      const f=document.createElement("button");
+      f.type="button";
+      f.className="mfin"+(fin?" undo":"");
+      f.textContent=fin?"UNFINALIZE":"FINALIZE";
+      f.setAttribute("aria-label",(fin?"Unfinalize ":"Finalize ")+monthName(key));
+      f.addEventListener("click",ev=>{ ev.stopPropagation(); finalizeMonth(key) });
+      row.querySelector(".m").appendChild(f);
+    }
+    box.appendChild(row);
   }
 }
 function renderCluster(){
   const c=compute(state);
-  document.getElementById("month").textContent=now.toLocaleString("en",{month:"long",year:"numeric"}).toUpperCase()+(view?" · FINAL":` · DAY ${c.gone}/${c.total}`);
+  const fin=!!(state.history&&state.history[view||monthKey]&&state.history[view||monthKey].finalized);
+  const suffix=fin?(view?" · FINAL":` · FINAL · DAY ${c.gone}/${c.total}`):(view?" · OPEN":` · DAY ${c.gone}/${c.total}`);
+  document.getElementById("month").textContent=now.toLocaleString("en",{month:"long",year:"numeric"}).toUpperCase()+suffix;
 
   // centre: tach — % of month gone
   if(!tach) tach=face(document.getElementById("tach"),{max:10,major:1,minorPer:4,top:["×10 %","MONTH GONE"],bottom:"WORKING DAYS",redFrom:8,fmt:pctFmt});
@@ -484,7 +592,7 @@ function renderCluster(){
   document.getElementById("lampRed").classList.toggle("on",c.left>0&&(!isFinite(c.pace)||c.pace>c.cruise*1.5));
 
   renderLimiter(c);
-  document.getElementById("lDone").textContent=`${state.done}/${state.goal}`;
+  document.getElementById("lDone").textContent=state.actualUnset?`–/${state.goal}`:`${state.done}/${state.goal}`;
   document.getElementById("lLeft").textContent=c.left;
   document.getElementById("lDays").textContent=c.daysLeft;
   document.getElementById("lAvg").textContent=c.avg.toFixed(2);
@@ -518,28 +626,123 @@ function renderLimiter(c){
 function $(id){return document.getElementById(id)}
 DAY_NAMES.forEach((n,i)=>{const l=document.createElement("label");l.innerHTML=`<input type="checkbox" id="wd${i}"><span>${n}</span>`;$("days").appendChild(l)});
 let lastGoal=null;
+function touchGoal(g){ if(g!==lastGoal){target=null;lastBoostMax=null;lastGoal=g} }
 function fillSetup(){
+  if(!state) return;
   DAY_NAMES.forEach((_,i)=>$("wd"+i).checked=state.workdays.includes(i));
-  $("goal").value=state.goal;$("done").value=state.done;$("hol").value=state.holidays[monthKey]||"";$("today").checked=state.todayGone;
-  $("weekDone").value=Math.max(0,state.done-state.weekBase);
-  if(state.goal!==lastGoal){target=null;lastBoostMax=null;lastGoal=state.goal}
+  const e=view?histEntry(view):null;
+  const goal=e?e.target:state.goal;
+  const done=e?e.actual:state.done;
+  $("goal").value=goal??"";
+  $("done").value=done==null?"":done;
+  $("hol").value=(state.holidays&&state.holidays[monthKey])||"";
+  $("today").checked=!!state.todayGone;
+  $("weekDone").value=Math.max(0,state.done-(state.weekBase||0));
+  touchGoal(goal);
+  applyEditLock();
+}
+function applyEditLock(){
+  const locked=!!(state&&monthLocked());
+  const past=!!view;
+  $("plus").disabled=locked; $("minus").disabled=locked;
+  $("goal").disabled=locked; $("done").disabled=locked;
+  $("weekDone").disabled=past||locked;
+  const why=locked?"This month is final":"";
+  $("plus").title=why; $("minus").title=why;
+  const name=view?monthName(view):"";
+  const gl=document.querySelector('label[for="goal"]');
+  const dl=document.querySelector('label[for="done"]');
+  if(gl) gl.textContent=past?`${name} goal (units)`:"Monthly goal (units)";
+  if(dl) dl.textContent=past?`${name} count`:"Done so far this month";
+  const hint=$("editHint");
+  if(!hint) return;
+  hint.textContent=locked
+    ? `${past?name:"This month"} is final. Unfinalize it in the log to edit the count or target.`
+    : past?`Editing ${name}. +1 and the count and target save to this month only.`
+    : "";
+}
+function applyLiveSettings(e){
+  const wkEdit=!view&&e&&e.target&&e.target.id==="weekDone";
+  state.workdays=DAY_NAMES.map((_,i)=>$("wd"+i).checked?i:-1).filter(i=>i>=0);
+  state.holidays={...(state.holidays||{}),[monthKey]:$("hol").value};
+  state.todayGone=$("today").checked;
+  if(view) return;
+  if(wkEdit) state.weekBase=state.done-Math.max(0,parseInt($("weekDone").value,10)||0);
+  else $("weekDone").value=Math.max(0,state.done-state.weekBase);
+}
+function mirrorCurrent(){
+  const prev=state.history[monthKey]||{};
+  state.history[monthKey]={actual:state.done,target:state.goal,finalized:!!prev.finalized};
+}
+function writePast(key){
+  const prev=state.history[key]||{actual:null,target:state.goal,finalized:false};
+  if(prev.finalized) return;
+  const targetN=Math.max(1,parseInt($("goal").value,10)||prev.target||state.goal||1);
+  state.history[key]={actual:numOrNull($("done").value),target:targetN,finalized:false};
 }
 function sync(e){
   if(!state||!driver) return;
-  const wkEdit=e&&e.target&&e.target.id==="weekDone";
-  state.goal=Math.max(1,parseInt($("goal").value,10)||1);
-  state.done=Math.max(0,parseInt($("done").value,10)||0);
-  state.workdays=DAY_NAMES.map((_,i)=>$("wd"+i).checked?i:-1).filter(i=>i>=0);
-  state.holidays={...state.holidays,[monthKey]:$("hol").value};
-  state.todayGone=$("today").checked;
-  if(wkEdit) state.weekBase=state.done-Math.max(0,parseInt($("weekDone").value,10)||0);
-  else $("weekDone").value=Math.max(0,state.done-state.weekBase);
-  if(state.goal!==lastGoal){target=null;lastBoostMax=null;lastGoal=state.goal}
+  saveNote=null;
+  const id=e&&e.target&&e.target.id;
+  if(view){
+    const countField=!id||id==="goal"||id==="done";
+    if(countField){
+      if(monthLocked()) return;
+      writePast(view);
+      touchGoal(parseInt($("goal").value,10)||lastGoal);
+      render(); scheduleSave();
+      return;
+    }
+    if(id==="weekDone") return;
+    applyLiveSettings(e);
+    render(); scheduleSave();
+    return;
+  }
+  const countField=!id||id==="goal"||id==="done"||id==="weekDone";
+  if(monthLocked()&&countField) return;
+  if(!monthLocked()){
+    state.goal=Math.max(1,parseInt($("goal").value,10)||1);
+    state.done=Math.max(0,parseInt($("done").value,10)||0);
+  }
+  applyLiveSettings(e);
+  if(!monthLocked()) mirrorCurrent();
+  touchGoal(state.goal);
   render(); scheduleSave();
 }
+function bump(delta){
+  if(!state||!driver||monthLocked()) return;
+  saveNote=null;
+  if(view){
+    const prev=state.history[view]||{actual:null,target:state.goal,finalized:false};
+    const base=prev.actual==null?0:Math.max(0,parseInt(prev.actual,10)||0);
+    state.history[view]={actual:Math.max(0,base+delta),target:Math.max(1,parseInt(prev.target,10)||state.goal||1),finalized:false};
+    fillSetup(); render(); scheduleSave();
+    return;
+  }
+  $("done").value=Math.max(0,state.done+delta);
+  sync();
+}
+function finalizeMonth(key){
+  if(!driver||!state) return;
+  if(!state.history) state.history={};
+  const name=monthName(key);
+  if(key===monthKey) mirrorCurrent();
+  const e=state.history[key]||(state.history[key]={actual:null,target:state.goal,finalized:false});
+  if(e.finalized){
+    if(!confirm(`Unfinalize ${name}? The count and target can be edited again.`)) return;
+    e.finalized=false;
+    saveNote=`RDR unfinalize ${key}`;
+  }else{
+    if(!confirm(`Finalize ${name}? The count and target lock until you unfinalize.`)) return;
+    if(key===monthKey){ e.actual=state.done; e.target=state.goal }
+    e.finalized=true;
+    saveNote=`RDR finalize ${key}`;
+  }
+  fillSetup(); render(); scheduleSave();
+}
 document.querySelector("#setupBox .setup").addEventListener("input",sync);
-$("plus").onclick=()=>{if(!state||!driver)return;$("done").value=state.done+1;sync()};
-$("minus").onclick=()=>{if(!state||!driver)return;$("done").value=Math.max(0,state.done-1);sync()};
+$("plus").onclick=()=>bump(1);
+$("minus").onclick=()=>bump(-1);
 
 function applyMode(){
   $("logBtns").hidden=!driver; $("setupBox").hidden=!driver;
