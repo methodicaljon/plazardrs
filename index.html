@@ -621,7 +621,8 @@ function renderLimiter(c){
   const togo=Math.max(0,N-c.weekDone);
   foot.classList.toggle("behind",togo>0);
   foot.classList.toggle("met",togo===0);
-  foot.textContent=N===0?"ALREADY ON PACE FOR THIS WEEK":maxed?(c.weekDone>N?`REV LIMIT · +${c.weekDone-N} OVER`:"REV LIMIT · WEEK DONE"):`${togo} TO GO · ON PACE BY SAT = ${Math.ceil(c.markSat)} TOTAL`;
+  const endDay=new Date(Y,M,c.sat).toLocaleString("en",{weekday:"short"}).toUpperCase();
+  foot.textContent=N===0?"ALREADY ON PACE FOR THIS WEEK":maxed?(c.weekDone>N?`REV LIMIT · +${c.weekDone-N} OVER`:"REV LIMIT · WEEK DONE"):`${togo} TO GO BY ${endDay} TO BE ON PACE`;
 }
 
 /* ---------- controls ---------- */
