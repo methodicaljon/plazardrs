@@ -54,8 +54,9 @@ h1 span{color:var(--needle)}
 .leds.max .led.on{animation:limit .16s steps(2,jump-none) infinite alternate}
 @keyframes limit{from{opacity:1}to{opacity:.18}}
 @media (prefers-reduced-motion:reduce){.leds.max .led.on{animation:none}}
-.lim-foot{font-size:.74rem;letter-spacing:.12em;color:var(--dim);text-align:center}
-.lim-foot.hit{color:var(--redzone);font-weight:700;letter-spacing:.3em}
+.lim-foot{font-size:.74rem;letter-spacing:.12em;font-weight:700;text-align:center;line-height:1.35}
+.lim-foot.behind{color:var(--needle);text-shadow:0 0 8px rgba(255,59,31,.7)}
+.lim-foot.met{color:var(--green);text-shadow:0 0 8px rgba(61,220,132,.7)}
 .status{font-family:var(--f-lcd);font-size:.75rem;letter-spacing:.1em;color:var(--dim);display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .status i{width:8px;height:8px;border-radius:50%;background:#333;display:inline-block}
 .status.live i{background:var(--green);box-shadow:0 0 8px var(--green)}
@@ -617,9 +618,11 @@ function renderLimiter(c){
   const maxed=c.weekDone>=N;
   box.classList.toggle("max",maxed);
   const foot=$("wkFoot");
-  foot.classList.toggle("hit",maxed);
   const togo=Math.max(0,N-c.weekDone);
-  foot.textContent=N===0?"ALREADY ON PACE FOR THIS WEEK":maxed?(c.weekDone>N?`REV LIMIT · +${c.weekDone-N} OVER`:"REV LIMIT · WEEK DONE"):`${togo} TO GO · ON PACE BY SAT = ${Math.ceil(c.markSat)} TOTAL`;
+  foot.classList.toggle("behind",togo>0);
+  foot.classList.toggle("met",togo===0);
+  const endDay=new Date(Y,M,c.sat).toLocaleString("en",{weekday:"short"}).toUpperCase();
+  foot.textContent=N===0?"ALREADY ON PACE FOR THIS WEEK":maxed?(c.weekDone>N?`REV LIMIT · +${c.weekDone-N} OVER`:"REV LIMIT · WEEK DONE"):`${togo} TO GO BY ${endDay} TO BE ON PACE`;
 }
 
 /* ---------- controls ---------- */
