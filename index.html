@@ -622,7 +622,7 @@ function renderLimiter(c){
   foot.classList.toggle("behind",togo>0);
   foot.classList.toggle("met",togo===0);
   const endDay=new Date(Y,M,c.sat).toLocaleString("en",{weekday:"short"}).toUpperCase();
-  foot.textContent=N===0?"ALREADY ON PACE FOR THIS WEEK":maxed?(c.weekDone>N?`REV LIMIT · +${c.weekDone-N} OVER`:"REV LIMIT · WEEK DONE"):`${togo} TO GO BY ${endDay} TO BE ON PACE`;
+  foot.textContent=N===0?"ALREADY ON PACE FOR THIS WEEK":maxed?(c.weekDone>N?`REV LIMIT · +${c.weekDone-N} OVER`:"REV LIMIT · WEEK DONE"):`${togo} TO GO BY ${endDay} TO STAY ON PACE`;
 }
 
 /* ---------- controls ---------- */
